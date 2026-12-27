@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Repolays",
+  "description": "Understand. Explore. Ask.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "114",
+  "permissions": [
+    "tabs",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://github.com/*",
+    "http://127.0.0.1:8000/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Open Repolays"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
+}
