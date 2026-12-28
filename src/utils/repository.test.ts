@@ -41,6 +41,7 @@ describe('detectRepository', () => {
     expect(detectRepository('not-a-url')).toBeNull()
     expect(detectRepository('http://github.com/facebook/react')).toBeNull()
     expect(detectRepository('https://gitlab.com/facebook/react')).toBeNull()
+    expect(detectRepository('https://github.com/facebook/react%ZZ')).toBeNull()
   })
 
   it('ignores query parameters when extracting the repository', () => {

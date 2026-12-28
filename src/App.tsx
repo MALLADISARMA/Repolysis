@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { analyzeRepository, checkBackendHealth, ApiError } from './services/api'
+import RepositoryExplorer from './components/RepositoryExplorer'
 import { toAnalyzeRequest, type AnalyzeRepositoryResponse } from './types/api'
 import type { RepositoryInfo } from './types/messages'
 
@@ -17,9 +18,20 @@ function App() {
     const refreshRepository = () => {
       chrome.runtime.sendMessage({ type: 'GET_ACTIVE_REPOSITORY' }, (response) => {
         if (chrome.runtime.lastError) return
-        setRepository(
+        const candidate =
           typeof response === 'object' && response !== null
-            ? (response as { repository: RepositoryInfo | null }).repository
+            ? (response as { repository?: unknown }).repository
+            : null
+        setRepository(
+          typeof candidate === 'object' &&
+            candidate !== null &&
+            'owner' in candidate &&
+            'repo' in candidate &&
+            'repositoryUrl' in candidate &&
+            typeof candidate.owner === 'string' &&
+            typeof candidate.repo === 'string' &&
+            typeof candidate.repositoryUrl === 'string'
+            ? (candidate as RepositoryInfo)
             : null,
         )
       })
@@ -98,48 +110,51 @@ function App() {
         </section>
 
         {repository ? (
-          <section className="panel">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">Active repository</p>
-                <h3>{repository.repo}</h3>
+          <>
+            <section className="panel phase-one-panel">
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">Active repository</p>
+                  <h3>{repository.repo}</h3>
+                </div>
+                <span className="github-badge">GitHub</span>
               </div>
-              <span className="github-badge">GitHub</span>
-            </div>
 
-            <dl className="repository-details">
-              <div>
-                <dt>Owner</dt>
-                <dd>{repository.owner}</dd>
-              </div>
-              <div>
-                <dt>Repository</dt>
-                <dd>{repository.repo}</dd>
-              </div>
-            </dl>
+              <dl className="repository-details">
+                <div>
+                  <dt>Owner</dt>
+                  <dd>{repository.owner}</dd>
+                </div>
+                <div>
+                  <dt>Repository</dt>
+                  <dd>{repository.repo}</dd>
+                </div>
+              </dl>
 
-            <a className="repository-link" href={repository.repositoryUrl} target="_blank" rel="noreferrer">
-              <span>{repository.repositoryUrl}</span>
-              <span aria-hidden="true">↗</span>
-            </a>
+              <a className="repository-link" href={repository.repositoryUrl} target="_blank" rel="noreferrer">
+                <span>{repository.repositoryUrl}</span>
+                <span aria-hidden="true">↗</span>
+              </a>
 
-            <button
-              className="primary-button"
-              type="button"
-              onClick={runAnalysis}
-              disabled={analysisStatus === 'loading'}
-            >
-              {analysisStatus === 'loading' ? (
-                <>
-                  <span className="spinner" /> Analysing...
-                </>
-              ) : (
-                <>
-                  Analyse Repository <span aria-hidden="true">→</span>
-                </>
-              )}
-            </button>
-          </section>
+              <button
+                className="primary-button"
+                type="button"
+                onClick={runAnalysis}
+                disabled={analysisStatus === 'loading'}
+              >
+                {analysisStatus === 'loading' ? (
+                  <>
+                    <span className="spinner" /> Analysing...
+                  </>
+                ) : (
+                  <>
+                    Analyse Repository <span aria-hidden="true">→</span>
+                  </>
+                )}
+              </button>
+            </section>
+            <RepositoryExplorer repository={repository} />
+          </>
         ) : (
           <section className="empty-state">
             <div className="empty-icon" aria-hidden="true">

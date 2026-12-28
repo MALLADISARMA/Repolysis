@@ -50,8 +50,14 @@ export function detectRepository(url: string): RepositoryInfo | null {
   }
 
   const [owner, repo] = segments
-  const normalizedOwner = decodeURIComponent(owner).toLowerCase()
-  const normalizedRepo = decodeURIComponent(repo)
+  let normalizedOwner: string
+  let normalizedRepo: string
+  try {
+    normalizedOwner = decodeURIComponent(owner).toLowerCase()
+    normalizedRepo = decodeURIComponent(repo)
+  } catch {
+    return null
+  }
 
   if (
     RESERVED_SEGMENTS.has(normalizedOwner) ||

@@ -4,16 +4,18 @@
 
 Repolays is a Chrome extension that helps developers get started understanding GitHub repositories without cloning them or leaving the browser.
 
-This repository contains **Phase 1: the extension foundation and backend integration**. It detects the repository open in GitHub, presents it in a Chrome side panel, and sends repository metadata to a FastAPI backend. Phase 1 does **not** download source code or perform AI-powered repository analysis.
+This repository contains the extension foundation and **Phase 2: GitHub repository integration**. Repolays detects the public repository open in GitHub and presents its metadata, file tree, important project files, and selected source files in a Chrome side panel.
 
 ## What’s included
 
-- Chrome Extension Manifest V3 with a background service worker and GitHub content script.
+- Chrome Extension Manifest V3 with a background service worker, GitHub content script, and side panel.
 - React, TypeScript, Vite, and Tailwind CSS side panel.
-- Repository detection that handles nested paths and rejects non-repository GitHub pages.
-- Chrome messaging to keep the panel in sync with the active tab and navigation.
-- FastAPI endpoints with Pydantic request validation and structured validation errors.
-- Backend health status, request timeout, loading/error states, and retry in the extension.
+- Repository metadata and source browsing through the official GitHub REST API.
+- Recursive Git Trees API browsing with on-demand directory requests for truncated large trees.
+- Important project-file detection and source retrieval through the Contents API.
+- In-memory request caching, loading/error states, network handling, and rate-limit messages.
+- Chrome messaging that keeps the side panel in sync with active tabs and GitHub SPA navigation.
+- Optional Phase 1 FastAPI health check and repository-receipt handshake.
 - Focused frontend and backend tests.
 
 ## Technology
@@ -41,7 +43,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-The backend listens at `http://127.0.0.1:8000`. Keep this terminal open while using the extension.
+The backend listens at `http://127.0.0.1:8000`. It is optional for Phase 2 browsing; keep it running if you want the Phase 1 backend status and repository-receipt action.
 
 Build the extension in **PowerShell Terminal 2**:
 
@@ -84,7 +86,7 @@ Returns the backend service status:
 }
 ```
 
-### `POST /api/v1/repository/analyze`
+### `POST /api/v1/repository/analyze` (Phase 1 handshake)
 
 Accepts repository metadata:
 
@@ -96,7 +98,7 @@ Accepts repository metadata:
 }
 ```
 
-Phase 1 validates the request and confirms receipt. It does not fetch repository files or analyze source code. The interactive API documentation is available at `http://127.0.0.1:8000/docs` while the backend is running.
+The backend validates the repository and confirms receipt. GitHub metadata and source browsing are handled directly by the extension using GitHub's REST API. The interactive API documentation is available at `http://127.0.0.1:8000/docs` while the backend is running.
 
 ## Tests and checks
 
@@ -123,9 +125,10 @@ backend/
   services/     Backend business logic
   tests/        API tests
 src/
+  components/   Repository overview, explorer, and source viewer
   extension/    Chrome background and content scripts
-  services/     Backend HTTP client
-  types/        Shared frontend and message contracts
+  services/     GitHub REST API and backend HTTP clients
+  types/        API, repository, and extension message contracts
   utils/        Repository URL detection
   App.tsx       Side-panel UI
 public/
@@ -134,4 +137,4 @@ public/
 
 ## Scope and next phase
 
-This release is the foundation for future repository integration. It intentionally does not clone repositories, download source code, require VS Code, provide AI chat, create architecture diagrams, or implement embeddings/RAG.
+Repository data is requested only as needed; Repolays does not clone or download an entire repository. Unauthenticated GitHub API access is subject to GitHub's public rate limits. Files larger than 1 MB are not displayed in the source viewer; files over 256 KB are displayed without syntax highlighting, and binary/non-UTF-8 files are reported as unsupported. AI chat, architecture diagrams, vulnerability scanning, and embeddings/RAG are outside this phase.
