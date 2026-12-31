@@ -1,6 +1,8 @@
 import re
 from urllib.parse import urlparse
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
@@ -90,3 +92,40 @@ class AnalyzeRepositoryResponse(BaseModel):
     message: str
     repository: RepositoryResponse
     phase: int
+
+
+class RepositoryQuestionContext(BaseModel):
+    path: str = Field(min_length=1, max_length=2048)
+    content: str = Field(max_length=12_000)
+    start_line: int | None = Field(default=None, ge=1)
+    end_line: int | None = Field(default=None, ge=1)
+
+
+class RepositoryConversationTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4_000)
+
+
+class RepositoryQuestionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    owner: str = Field(min_length=1, max_length=39)
+    repo: str = Field(min_length=1, max_length=100)
+    repository_url: str = Field(min_length=1, max_length=2048)
+    question: str = Field(min_length=2, max_length=2_000)
+    context: list[RepositoryQuestionContext] = Field(default_factory=list, max_length=8)
+    history: list[RepositoryConversationTurn] = Field(default_factory=list, max_length=8)
+
+
+class RepositoryQuestionReference(BaseModel):
+    path: str
+    excerpt: str
+    start_line: int | None = None
+    end_line: int | None = None
+
+
+class RepositoryQuestionResponse(BaseModel):
+    success: bool
+    answer: str
+    references: list[RepositoryQuestionReference]
+    mode: str

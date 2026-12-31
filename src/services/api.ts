@@ -2,6 +2,8 @@ import type {
   AnalyzeRepositoryRequest,
   AnalyzeRepositoryResponse,
   ApiErrorResponse,
+  RepositoryQuestionRequest,
+  RepositoryQuestionResponse,
 } from '../types/api'
 
 export const API_BASE_URL =
@@ -90,6 +92,48 @@ export async function checkBackendHealth(timeoutMs = 4_000): Promise<boolean> {
     return body.status === 'healthy' && body.service === 'repolays-backend'
   } catch {
     return false
+  } finally {
+    window.clearTimeout(timeout)
+  }
+}
+
+export async function askRepositoryQuestion(
+  request: RepositoryQuestionRequest,
+  timeoutMs = 20_000,
+): Promise<RepositoryQuestionResponse> {
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/v1/repository/question`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      signal: controller.signal,
+    })
+    const body = await readJson(response)
+    if (!response.ok) {
+      const apiError = body as ApiErrorResponse
+      throw new ApiError(apiError?.error?.message ?? `Request failed (${response.status})`, response.status)
+    }
+    const result = body as RepositoryQuestionResponse
+    if (
+      !result?.success ||
+      typeof result.answer !== 'string' ||
+      !Array.isArray(result.references) ||
+      !result.references.every((reference) =>
+        typeof reference?.path === 'string' && typeof reference?.excerpt === 'string',
+      ) ||
+      (result.mode !== 'ai' && result.mode !== 'grounded')
+    ) {
+      throw new ApiError('The backend returned an unexpected answer.', response.status)
+    }
+    return result
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiError('The repository question timed out.', null)
+    }
+    throw new ApiError('Could not connect to the Repolays backend.', null)
   } finally {
     window.clearTimeout(timeout)
   }

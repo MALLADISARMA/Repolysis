@@ -105,7 +105,7 @@ export function getRepository(owner: string, repo: string): Promise<GitHubReposi
   })
 }
 
-function makeTree(entries: GitHubTreeEntry[], parentPath = ''): RepositoryFileNode[] {
+function makeTree(entries: GitHubTreeEntry[], parentPath = '', lazyDirectories = false): RepositoryFileNode[] {
   const nodes = new Map<string, RepositoryFileNode>()
 
   for (const entry of entries) {
@@ -124,7 +124,11 @@ function makeTree(entries: GitHubTreeEntry[], parentPath = ''): RepositoryFileNo
           type: isDirectory ? 'directory' : 'file',
           sha: index === segments.length - 1 ? entry.sha : '',
           ...(index === segments.length - 1 && entry.size !== undefined ? { size: entry.size } : {}),
-          ...(isDirectory ? { children: [] } : {}),
+          ...(isDirectory
+            ? lazyDirectories
+              ? { children: undefined }
+              : { children: [] }
+            : {}),
         }
         nodes.set(path, node)
         if (parent) parent.children?.push(node)
@@ -166,7 +170,7 @@ export async function getRepositoryTree(
     const shallow = await requestJson<{ tree: GitHubTreeEntry[] }>(
       `${base}${encodeURIComponent(defaultBranch)}`,
     )
-    return { entries: makeTree(shallow.tree), complete: false }
+    return { entries: makeTree(shallow.tree, '', true), complete: false }
   })
 }
 
@@ -183,7 +187,16 @@ export function getDirectoryChildren(
     const result = await requestJson<{ tree: GitHubTreeEntry[] }>(
       `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(directory.sha)}`,
     )
-    return makeTree(result.tree, directory.path)
+    const normalized = result.tree.map((entry) => {
+      const prefix = `${directory.path}/`
+      const path = entry.path.startsWith(prefix)
+        ? entry.path.slice(prefix.length)
+        : entry.path === directory.path
+          ? ''
+          : entry.path.replace(/^\/+/, '')
+      return { ...entry, path }
+    })
+    return makeTree(normalized, directory.path, true)
   })
 }
 

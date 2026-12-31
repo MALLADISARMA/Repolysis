@@ -10,6 +10,8 @@ import {
 } from '../services/github'
 import type { GitHubRepository, RepositoryFileNode } from '../types/github'
 import type { RepositoryInfo } from '../types/messages'
+import RepositoryIntelligence from './RepositoryIntelligence'
+import RepositoryKnowledge from './RepositoryKnowledge'
 import {
   highlightSource,
   languageFromPath,
@@ -140,10 +142,13 @@ export default function RepositoryExplorer({ repository }: RepositoryExplorerPro
   const [loadingDirectories, setLoadingDirectories] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<RepositoryFileNode | null>(null)
   const [source, setSource] = useState('')
+  const [sourceSelection, setSourceSelection] = useState('')
+  const [pendingSourceLine, setPendingSourceLine] = useState<number | null>(null)
   const [sourceState, setSourceState] = useState<LoadState | 'idle'>('idle')
   const [sourceError, setSourceError] = useState('')
   const [reloadAttempt, setReloadAttempt] = useState(0)
   const sourceRequest = useRef(0)
+  const sourceCard = useRef<HTMLElement | null>(null)
   const repositoryKey = `${repository.owner}/${repository.repo}`
   const loadState = repositoryLoad.key === repositoryKey ? repositoryLoad.state : 'loading'
   const sourceLanguage = selected ? languageFromPath(selected.path) : null
@@ -151,6 +156,17 @@ export default function RepositoryExplorer({ repository }: RepositoryExplorerPro
     if (!source || !selected) return null
     return highlightSource(source, selected.path)
   }, [source, selected])
+
+  useEffect(() => {
+    if (sourceState !== 'ready' || pendingSourceLine === null) return
+    const timer = window.setTimeout(() => {
+      const code = sourceCard.current?.querySelector<HTMLElement>('.source-code')
+      const lineHeight = code ? Number.parseFloat(getComputedStyle(code).lineHeight) : 0
+      if (code && Number.isFinite(lineHeight)) code.scrollTop = Math.max(0, (pendingSourceLine - 1) * lineHeight)
+      setPendingSourceLine(null)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [pendingSourceLine, sourceState])
 
   useEffect(() => {
     let active = true
@@ -166,6 +182,7 @@ export default function RepositoryExplorer({ repository }: RepositoryExplorerPro
         setTreeComplete(result.complete)
         setSelected(null)
         setSource('')
+        setSourceSelection('')
         setSourceState('idle')
         setSourceError('')
         setError('')
@@ -191,6 +208,7 @@ export default function RepositoryExplorer({ repository }: RepositoryExplorerPro
     const requestId = ++sourceRequest.current
     setSelected(file)
     setSource('')
+    setSourceSelection('')
     setSourceError('')
     setSourceState('loading')
     try {
@@ -243,6 +261,16 @@ export default function RepositoryExplorer({ repository }: RepositoryExplorerPro
     }
   }, [expanded, metadata])
 
+  const openReferencedFile = useCallback((path: string, line?: number) => {
+    const existing = findImportantFiles(tree).find((file) => file.path === path)
+      ?? { name: path.split('/').at(-1) ?? path, path, type: 'file' as const, sha: '' }
+    void selectFile(existing)
+    setPendingSourceLine(line ?? null)
+    window.setTimeout(() => {
+      sourceCard.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 0)
+  }, [selectFile, tree])
+
   if (loadState === 'loading') {
     return (
       <section className="explorer-card" aria-live="polite">
@@ -294,6 +322,24 @@ export default function RepositoryExplorer({ repository }: RepositoryExplorerPro
             {metadata.defaultBranch ? `Updated ${new Date(metadata.updatedAt).toLocaleDateString()}` : 'This repository has no commits yet.'}
           </p>
         </section>
+      )}
+
+      {metadata && (
+        <RepositoryIntelligence
+          metadata={metadata}
+          tree={tree}
+          treeComplete={treeComplete}
+        />
+      )}
+
+      {metadata && (
+        <RepositoryKnowledge
+          metadata={metadata}
+          selectedPath={selected?.path ?? null}
+          selectedSource={sourceState === 'ready' ? source : ''}
+          selectedText={sourceSelection}
+          onOpenFile={openReferencedFile}
+        />
       )}
 
       <section className="explorer-card">
@@ -349,7 +395,7 @@ export default function RepositoryExplorer({ repository }: RepositoryExplorerPro
         )}
       </section>
 
-      <section className="explorer-card source-card">
+      <section className="explorer-card source-card" ref={sourceCard}>
         <div className="explorer-card-heading compact-heading">
           <div>
             <p className="eyebrow">Source viewer</p>
@@ -365,7 +411,10 @@ export default function RepositoryExplorer({ repository }: RepositoryExplorerPro
         {sourceState === 'loading' && <div className="loading-line"><span className="spinner" /> Loading file…</div>}
         {sourceState === 'error' && <p className="source-error" role="alert">{sourceError}</p>}
         {sourceState === 'ready' && (
-          <pre className="source-code">
+          <pre className="source-code" onMouseUp={() => {
+            const selection = window.getSelection()?.toString().trim() ?? ''
+            setSourceSelection(selection.slice(0, 12_000))
+          }}>
             {highlightedSource === null ? (
               <code>{source}</code>
             ) : (

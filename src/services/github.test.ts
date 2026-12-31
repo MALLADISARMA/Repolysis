@@ -96,6 +96,7 @@ describe('GitHub REST service', () => {
     const children = await getDirectoryChildren('example', 'large', source)
 
     expect(root.complete).toBe(false)
+    expect(source.children).toBeUndefined()
     expect(children[0]).toMatchObject({ name: 'deep', path: 'src/deep', type: 'directory' })
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
